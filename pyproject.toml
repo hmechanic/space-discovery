@@ -1,0 +1,17 @@
+[project]
+name = "space-discovery"
+version = "0.1.0"
+description = "Entorno Python para notebooks y exploracion con Jupyter usando uv para descubrir el espacio"
+requires-python = ">=3.11"
+dependencies = [
+    "lightkurve>=2.6.0",
+]
+
+[dependency-groups]
+dev = [
+    "ipykernel",
+    "jupyterlab",
+]
+
+[tool.uv]
+package = false

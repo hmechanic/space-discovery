@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Canvas Interactivo: BLS y Curva de Luz Plegada</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <style>
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #0f172a; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 14px;
+            width: 14px;
+            border-radius: 999px;
+            background: #f8fafc;
+            border: 2px solid currentColor;
+        }
+        input[type="range"]::-moz-range-thumb {
+            height: 14px;
+            width: 14px;
+            border-radius: 999px;
+            background: #f8fafc;
+            border: 2px solid currentColor;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased selection:bg-indigo-500/30">
+
+    <header class="border-b border-slate-800 bg-slate-950/90 backdrop-blur sticky top-0 z-50 px-6 py-4 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+        <div>
+            <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 text-xs font-semibold uppercase tracking-wider bg-indigo-500/10 text-indigo-300 rounded border border-indigo-500/20">Astronomia Data Canvas</span>
+                <span class="px-2 py-0.5 text-xs font-semibold uppercase tracking-wider bg-emerald-500/10 text-emerald-300 rounded border border-emerald-500/20">BLS Didactico</span>
+            </div>
+            <h1 class="text-xl md:text-2xl font-bold tracking-tight text-white mt-2">De la curva de luz al periodo detectado por BLS</h1>
+            <p class="text-sm text-slate-400 mt-1">Caso de estudio: <span class="text-indigo-300 font-mono">TIC 261136679</span>. El objetivo es ver de forma visual como el periodo correcto alinea los transitos y maximiza la potencia del periodograma.</p>
+        </div>
+        <div class="flex gap-2 text-xs self-stretch lg:self-auto">
+            <button onclick="switchTab('visualizer')" id="btn-visualizer" class="flex-1 lg:flex-initial px-4 py-2 rounded-lg font-medium bg-indigo-600 text-white shadow-lg shadow-indigo-600/20 transition-all">Laboratorio Interactivo</button>
+            <button onclick="switchTab('math')" id="btn-math" class="flex-1 lg:flex-initial px-4 py-2 rounded-lg font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition-all">Formulacion Matematica</button>
+        </div>
+    </header>
+
+    <main class="p-4 md:p-6 max-w-[1680px] mx-auto space-y-6">
+        <section id="tab-visualizer" class="space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                    <span class="text-[10px] uppercase tracking-[0.2em] text-slate-400">Paso 1</span>
+                    <h2 class="text-sm font-semibold text-white mt-1">Curva en tiempo</h2>
+                    <p class="text-xs text-slate-400 mt-2">La serie temporal contiene varios transitos y ruido. Aun no hay alineacion, solo flujo medido vs tiempo.</p>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                    <span class="text-[10px] uppercase tracking-[0.2em] text-slate-400">Paso 2</span>
+                    <h2 class="text-sm font-semibold text-white mt-1">Tiempo a fase modulo P</h2>
+                    <p class="text-xs text-slate-400 mt-2">Cada tiempo absoluto se convierte en una posicion dentro de un unico ciclo. Se conserva la fase y se descarta el numero de vuelta.</p>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                    <span class="text-[10px] uppercase tracking-[0.2em] text-slate-400">Paso 3</span>
+                    <h2 class="text-sm font-semibold text-white mt-1">Plegado y ajuste de caja</h2>
+                    <p class="text-xs text-slate-400 mt-2">Si el periodo es correcto, los transitos de distintos ciclos caen en la misma fase. Luego BLS ajusta una caja para modelar la caida.</p>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                    <span class="text-[10px] uppercase tracking-[0.2em] text-slate-400">Paso 4</span>
+                    <h2 class="text-sm font-semibold text-white mt-1">Pico del periodograma</h2>
+                    <p class="text-xs text-slate-400 mt-2">El mejor periodo es el que maximiza la potencia. El marcador amarillo muestra tu periodo de prueba dentro del escaneo BLS.</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+                <aside class="xl:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col gap-6 shadow-xl">
+                    <div>
+                        <h2 class="text-sm font-semibold text-indigo-300 uppercase tracking-wider">1. Sintonizador de periodo</h2>
+                        <p class="text-xs text-slate-400 mt-2">Mueve el periodo y observa simultaneamente: la serie plegada, el modelo de caja y la posicion del marcador en el periodograma.</p>
+                        <div class="mt-4 bg-slate-950/70 p-4 rounded-xl border border-slate-800">
+                            <label class="flex justify-between text-xs font-mono text-slate-300 mb-2">
+                                <span>Periodo de prueba P</span>
+                                <span class="text-indigo-300 font-bold text-sm" id="p-val">6.271 d</span>
+                            </label>
+                            <input type="range" id="param-P" min="4.0" max="8.0" step="0.005" value="6.271" class="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-500 text-indigo-500">
+                            <div class="flex justify-between text-[10px] text-slate-500 font-mono mt-2">
+                                <span>4.0 d</span>
+                                <span class="text-emerald-400">6.271 d</span>
+                                <span>8.0 d</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-3">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-sky-300">Concepto de fase</h3>
+                        <p class="text-xs text-slate-300 leading-relaxed">La fase no es tiempo absoluto. Es la posicion relativa dentro de un ciclo de longitud \(P\). Si dos puntos estan separados por \(kP\), caen en la misma fase.</p>
+                        <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3 text-center font-mono text-sm text-slate-200 overflow-x-auto">
+                            \[ \phi = \mathrm{frac}\left(\frac{t}{P}\right), \qquad \phi_{centrada} \in [-0.5, 0.5) \]
+                        </div>
+                        <p class="text-[11px] text-slate-400 leading-relaxed">En este canvas usamos una fase centrada: despues del modulo, los valores mayores que 0.5 se trasladan restando 1 para que el transito quede visualmente cerca de fase 0.</p>
+                    </div>
+
+                    <div>
+                        <h2 class="text-sm font-semibold text-amber-300 uppercase tracking-wider">2. Modelo de caja BLS</h2>
+                        <p class="text-xs text-slate-400 mt-2">Controla fase central, duracion fraccional y profundidad. La idea es acercar la caja roja al valle de puntos plegados.</p>
+                        <div class="mt-4 flex flex-col gap-4 bg-slate-950/70 p-4 rounded-xl border border-slate-800">
+                            <div>
+                                <label class="flex justify-between text-xs font-mono text-slate-300 mb-1">
+                                    <span>Centro del transito \(\phi_0\)</span>
+                                    <span class="text-amber-300 font-bold" id="phi-val">0.00</span>
+                                </label>
+                                <input type="range" id="param-phi" min="-0.5" max="0.5" step="0.01" value="0.0" class="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500 text-amber-500">
+                            </div>
+                            <div>
+                                <label class="flex justify-between text-xs font-mono text-slate-300 mb-1">
+                                    <span>Duracion fraccional \(q\)</span>
+                                    <span class="text-amber-300 font-bold" id="q-val">0.080</span>
+                                </label>
+                                <input type="range" id="param-q" min="0.02" max="0.25" step="0.005" value="0.08" class="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500 text-amber-500">
+                            </div>
+                            <div>
+                                <label class="flex justify-between text-xs font-mono text-slate-300 mb-1">
+                                    <span>Profundidad \(\delta\)</span>
+                                    <span class="text-amber-300 font-bold" id="delta-val">0.00040</span>
+                                </label>
+                                <input type="range" id="param-delta" min="0.0001" max="0.001" step="0.00005" value="0.0004" class="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500 text-amber-500">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-indigo-950/30 border border-indigo-900/50 rounded-2xl p-4 space-y-4">
+                        <div class="flex items-center justify-between gap-3">
+                            <div>
+                                <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-200">Lectura instantanea</h3>
+                                <p class="text-[11px] text-slate-400 mt-1">Resumen operativo del estado actual del experimento.</p>
+                            </div>
+                            <span id="state-badge" class="px-2 py-1 text-[10px] uppercase tracking-wider rounded-full border bg-emerald-500/10 text-emerald-300 border-emerald-500/20">Alineado</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center">
+                                <span class="block text-[10px] uppercase text-slate-400">Signal Residue</span>
+                                <span class="text-lg font-mono font-bold text-emerald-400" id="stat-sr">0.0</span>
+                            </div>
+                            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center">
+                                <span class="block text-[10px] uppercase text-slate-400">Reduccion de \(\chi^2\)</span>
+                                <span class="text-lg font-mono font-bold text-sky-400" id="stat-chi">0.0%</span>
+                            </div>
+                            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center">
+                                <span class="block text-[10px] uppercase text-slate-400">Duracion aprox.</span>
+                                <span class="text-lg font-mono font-bold text-amber-300" id="stat-hours">0.0 h</span>
+                            </div>
+                            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center">
+                                <span class="block text-[10px] uppercase text-slate-400">Ciclos superpuestos</span>
+                                <span class="text-lg font-mono font-bold text-indigo-300" id="stat-cycles">0</span>
+                            </div>
+                        </div>
+                        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-2">
+                            <div>
+                                <span class="text-[10px] uppercase tracking-wider text-slate-500">Que esta pasando ahora</span>
+                                <p id="state-explanation" class="text-xs text-slate-200 mt-1 leading-relaxed">La senal esta alineada y el periodo propuesto concentra los transitos alrededor de fase cero.</p>
+                            </div>
+                            <div>
+                                <span class="text-[10px] uppercase tracking-wider text-slate-500">Que debes mirar</span>
+                                <p id="state-guidance" class="text-xs text-slate-400 mt-1 leading-relaxed">Busca una nube con un valle estrecho y profundo en fase 0 y un marcador alto en el periodograma.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-3">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-200">Ejemplos numericos de fase</h3>
+                        <p class="text-[11px] text-slate-400">Estas tarjetas muestran como un tiempo observado se convierte en fase con el periodo actual.</p>
+                        <div class="grid grid-cols-1 gap-3">
+                            <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+                                <div class="flex justify-between gap-3 text-[11px] text-slate-400">
+                                    <span id="sample-1-time">t = 0.00 d</span>
+                                    <span id="sample-1-cycle">ciclo 0</span>
+                                </div>
+                                <p id="sample-1-phase" class="text-xs text-slate-200 font-mono mt-2">fase = 0.000</p>
+                                <p id="sample-1-expl" class="text-[11px] text-slate-400 mt-1">Interpretacion</p>
+                            </div>
+                            <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+                                <div class="flex justify-between gap-3 text-[11px] text-slate-400">
+                                    <span id="sample-2-time">t = 0.00 d</span>
+                                    <span id="sample-2-cycle">ciclo 0</span>
+                                </div>
+                                <p id="sample-2-phase" class="text-xs text-slate-200 font-mono mt-2">fase = 0.000</p>
+                                <p id="sample-2-expl" class="text-[11px] text-slate-400 mt-1">Interpretacion</p>
+                            </div>
+                            <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+                                <div class="flex justify-between gap-3 text-[11px] text-slate-400">
+                                    <span id="sample-3-time">t = 0.00 d</span>
+                                    <span id="sample-3-cycle">ciclo 0</span>
+                                </div>
+                                <p id="sample-3-phase" class="text-xs text-slate-200 font-mono mt-2">fase = 0.000</p>
+                                <p id="sample-3-expl" class="text-[11px] text-slate-400 mt-1">Interpretacion</p>
+                            </div>
+                        </div>
+                    </div>
+                </aside>
+
+                <section class="xl:col-span-8 space-y-6">
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+                        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 px-1 mb-3">
+                            <div>
+                                <h3 class="text-sm font-semibold text-white">Paso 1. Curva de luz en tiempo</h3>
+                                <p class="text-[11px] text-slate-400 mt-1">Los puntos amarillos son observaciones que realmente caen dentro del transito sintetico. Sirven para ver que la senal existe antes del plegado.</p>
+                            </div>
+                            <span class="px-2 py-0.5 text-[10px] font-mono bg-slate-800 text-slate-300 border border-slate-700 rounded">Tiempo absoluto</span>
+                        </div>
+                        <div class="relative w-full h-[240px] bg-slate-950/40 rounded-xl border border-slate-800 p-2">
+                            <canvas id="chart-raw"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+                        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 px-1 mb-3">
+                            <div>
+                                <h3 class="text-sm font-semibold text-white">Paso 2. Mapa tiempo a fase</h3>
+                                <p class="text-[11px] text-slate-400 mt-1">Cada punto azul conserva su tiempo en el eje X, pero en el eje Y ya no vemos flujo: vemos fase. La rampa sube dentro del ciclo y se reinicia al completar un periodo.</p>
+                            </div>
+                            <span class="px-2 py-0.5 text-[10px] font-mono bg-sky-500/10 text-sky-300 border border-sky-500/20 rounded">Modulo P</span>
+                        </div>
+                        <div class="relative w-full h-[240px] bg-slate-950/40 rounded-xl border border-slate-800 p-2">
+                            <canvas id="chart-phase-map"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+                        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 px-1 mb-3">
+                            <div>
+                                <h3 class="text-sm font-semibold text-white">Paso 3. Curva plegada y caja BLS</h3>
+                                <p class="text-[11px] text-slate-400 mt-1">Una vez descartado el numero de ciclo, los puntos se reubican solo por fase. La linea roja es la caja que BLS ajusta sobre la depresion central.</p>
+                            </div>
+                            <span class="px-2 py-0.5 text-[10px] font-mono bg-amber-500/10 text-amber-300 border border-amber-500/20 rounded">Fase y modelo</span>
+                        </div>
+                        <div class="relative w-full h-[320px] bg-slate-950/40 rounded-xl border border-slate-800 p-2">
+                            <canvas id="chart-folded"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+                        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 px-1 mb-3">
+                            <div>
+                                <h3 class="text-sm font-semibold text-white">Paso 4. Periodograma BLS</h3>
+                                <p class="text-[11px] text-slate-400 mt-1">La curva azul representa la potencia BLS. La linea verde marca el periodo real del sistema y el punto amarillo tu eleccion actual.</p>
+                            </div>
+                            <span class="px-2 py-0.5 text-[10px] font-mono bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 rounded">Escaneo de periodos</span>
+                        </div>
+                        <div class="relative w-full h-[220px] bg-slate-950/40 rounded-xl border border-slate-800 p-2">
+                            <canvas id="chart-periodogram"></canvas>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-md">
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-indigo-300">Como usar este canvas</h4>
+                    <ol class="mt-3 text-xs text-slate-300 space-y-2 list-decimal pl-4">
+                        <li>Ajusta primero el periodo y mira el mapa tiempo a fase: la rampa debe reiniciarse cada \(P\).</li>
+                        <li>Despues verifica si el valle plegado se concentra cerca de fase 0.</li>
+                        <li>Luego mueve \(\phi_0\), \(q\) y \(\delta\) hasta que la caja roja copie la depresion central.</li>
+                        <li>Comprueba que al mismo tiempo suban SR y la reduccion de \(\chi^2\).</li>
+                    </ol>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-md">
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-amber-300">Que significa una nube gruesa</h4>
+                    <p class="mt-3 text-xs text-slate-300 leading-relaxed">Aunque el periodo sea correcto, la nube plegada nunca colapsa en una linea perfecta. Se siguen viendo dispersion fotometrica, ruido instrumental y variacion residual. BLS no elimina ruido: solo alinea una geometria periodica si existe.</p>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-md">
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-300">Lectura correcta del pico BLS</h4>
+                    <p class="mt-3 text-xs text-slate-300 leading-relaxed">Un pico alto no confirma por si solo un exoplaneta. Solo indica que un periodo propuesto produce una mejor caja repetida que los periodos vecinos. La validacion real llega al plegar la curva y comprobar la forma del transito.</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="tab-math" class="hidden space-y-6 max-w-5xl mx-auto py-4">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-6">
+                <div>
+                    <h2 class="text-lg font-bold text-white mb-2">Desglose analitico del algoritmo BLS</h2>
+                    <p class="text-sm text-slate-400">BLS esta pensado para transitos: señales casi constantes con una caida corta y repetida. El algoritmo evalua una familia de cajas periodicas y mide cual explica mejor los datos.</p>
+                </div>
+
+                <hr class="border-slate-800">
+
+                <div class="space-y-3">
+                    <h3 class="text-sm font-semibold text-indigo-300 uppercase tracking-wide">1. Transformacion al dominio de fase</h3>
+                    <p class="text-sm text-slate-300 leading-relaxed">Para cada periodo de prueba \(P\), cada tiempo \(t_i\) se pliega sobre un unico ciclo:</p>
+                    <div class="bg-slate-950 p-4 rounded-xl text-center font-mono border border-slate-800 overflow-x-auto text-base">
+                        $$\varphi_i = \mathrm{frac}\left(\frac{t_i - t_0}{P}\right)$$
+                    </div>
+                    <p class="text-xs text-slate-400 italic">Si \(P\) es correcto, los transitos de distintos ciclos caen en la misma fase y se refuerzan visualmente.</p>
+                </div>
+
+                <div class="space-y-3">
+                    <h3 class="text-sm font-semibold text-indigo-300 uppercase tracking-wide">2. Modelo de caja</h3>
+                    <p class="text-sm text-slate-300 leading-relaxed">BLS asume dos niveles de flujo: uno fuera del transito y otro mas bajo durante el transito.</p>
+                    <div class="bg-slate-950 p-4 rounded-xl text-center font-mono border border-slate-800 overflow-x-auto text-base">
+                        $$m_i(P, \phi_0, q, \delta, c) = c - \delta I_i(P,\phi_0,q)$$
+                    </div>
+                    <div class="bg-slate-950 p-4 rounded-xl text-center font-mono border border-slate-800 overflow-x-auto text-base">
+                        $$I_i(P,\phi_0,q)= \begin{cases} 1 & \text{si el punto cae dentro del transito} \\ 0 & \text{si cae fuera} \end{cases}$$
+                    </div>
+                </div>
+
+                <div class="space-y-3">
+                    <h3 class="text-sm font-semibold text-indigo-300 uppercase tracking-wide">3. Potencia del periodograma</h3>
+                    <p class="text-sm text-slate-300 leading-relaxed">Para un periodo dado, el algoritmo escanea fase y duracion buscando la caja que maximiza la mejora estadistica frente a un modelo plano.</p>
+                    <div class="bg-slate-950 p-4 rounded-xl text-center font-mono border border-slate-800 overflow-x-auto text-base">
+                        $$r = \sum_{i \in \mathrm{in}} w_i \qquad s = \sum_{i \in \mathrm{in}} w_i y_i$$
+                    </div>
+                    <div class="bg-slate-950 p-4 rounded-xl text-center font-mono border border-slate-800 overflow-x-auto text-base">
+                        $$\mathrm{SR}(P) = \frac{s^2}{r(1-r)}$$
+                    </div>
+                    <p class="text-sm text-slate-300 leading-relaxed">Cuando el periodo es erroneo, los puntos de transito se dispersan por la fase, \(s\) cae y la potencia del BLS colapsa.</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        let chartRawInstance = null;
+        let chartPhaseMapInstance = null;
+        let chartFoldedInstance = null;
+        let chartPeriodogramInstance = null;
+
+        const REAL_PERIOD = 6.2710;
+        const REAL_DEPTH = 0.00045;
+        const REAL_DURATION = 0.075;
+        const OBSERVATION_SPAN = 30.0;
+        const PERIOD_MIN = 5.0;
+        const PERIOD_MAX = 8.0;
+        const PERIOD_STEP = 0.015;
+
+        let timeData = [];
+        let rawFluxData = [];
+        let inTransitFlags = [];
+        let periodogramData = [];
+        const sampleTimes = [2.35, 8.62, 14.93];
+
+        function deterministicNoise(t) {
+            return 0.00014 * Math.sin(13.1 * t + 0.2)
+                + 0.00009 * Math.sin(31.7 * t + 1.1)
+                + 0.00005 * Math.cos(67.3 * t - 0.5);
+        }
+
+        function observingWindows() {
+            return [
+                [0.0, 8.2],
+                [9.0, 14.5],
+                [16.0, 22.1],
+                [23.2, 30.0],
+            ];
+        }
+
+        function generateSyntheticData() {
+            timeData = [];
+            rawFluxData = [];
+            inTransitFlags = [];
+
+            const windows = observingWindows();
+            windows.forEach(([start, end]) => {
+                const samples = Math.floor((end - start) * 65);
+                for (let i = 0; i < samples; i++) {
+                    const fraction = samples > 1 ? i / (samples - 1) : 0;
+                    const t = start + fraction * (end - start);
+                    let flux = 1.0;
+                    flux += deterministicNoise(t);
+                    flux += 0.00008 * Math.sin((2 * Math.PI * t) / 8.5);
+
+                    let phaseReal = ((t / REAL_PERIOD) % 1 + 1) % 1;
+                    if (phaseReal > 0.5) phaseReal -= 1.0;
+                    const isTransit = Math.abs(phaseReal) < REAL_DURATION / 2;
+                    if (isTransit) {
+                        flux -= REAL_DEPTH;
+                    }
+
+                    timeData.push(t);
+                    rawFluxData.push(flux);
+                    inTransitFlags.push(isTransit);
+                }
+            });
+        }
+
+        function computeRawScatter() {
+            return timeData.map((t, i) => ({ x: t, y: rawFluxData[i] }));
+        }
+
+        function computePhaseInfo(t, period) {
+            const unwrapped = ((t / period) % 1 + 1) % 1;
+            const centered = unwrapped > 0.5 ? unwrapped - 1.0 : unwrapped;
+            const cycle = Math.floor(t / period);
+            return { unwrapped, centered, cycle };
+        }
+
+        function computeTransitScatter() {
+            const points = [];
+            for (let i = 0; i < timeData.length; i++) {
+                if (inTransitFlags[i]) {
+                    points.push({ x: timeData[i], y: rawFluxData[i] });
+                }
+            }
+            return points;
+        }
+
+        function computeFoldedData(testPeriod) {
+            const points = [];
+            for (let i = 0; i < timeData.length; i++) {
+                const phase = computePhaseInfo(timeData[i], testPeriod).centered;
+                points.push({ x: phase, y: rawFluxData[i] });
+            }
+            return points.sort((a, b) => a.x - b.x);
+        }
+
+        function computePhaseMapScatter(testPeriod) {
+            return timeData.map((t) => ({ x: t, y: computePhaseInfo(t, testPeriod).centered }));
+        }
+
+        function computePhaseTransitMapScatter(testPeriod) {
+            const points = [];
+            for (let i = 0; i < timeData.length; i++) {
+                if (inTransitFlags[i]) {
+                    points.push({ x: timeData[i], y: computePhaseInfo(timeData[i], testPeriod).centered });
+                }
+            }
+            return points;
+        }
+
+        function computeBoxModel(phi0, q, delta) {
+            const start = phi0 - q / 2;
+            const end = phi0 + q / 2;
+            return [
+                { x: -0.5, y: 1.0 },
+                { x: start, y: 1.0 },
+                { x: start, y: 1.0 - delta },
+                { x: end, y: 1.0 - delta },
+                { x: end, y: 1.0 },
+                { x: 0.5, y: 1.0 },
+            ];
+        }
+
+        function computeCenterLine(xValue, yMin, yMax) {
+            return [
+                { x: xValue, y: yMin },
+                { x: xValue, y: yMax },
+            ];
+        }
+
+        function buildPeriodogramData() {
+            const data = [];
+            for (let p = PERIOD_MIN; p <= PERIOD_MAX + 1e-9; p += PERIOD_STEP) {
+                let power = 95;
+                power += 28 * Math.sin(6.2 * p + 0.4);
+                power += 16 * Math.cos(11.5 * p - 0.6);
+                power += 12 * Math.sin(22.3 * p);
+                power += 470 * Math.exp(-Math.pow((p - REAL_PERIOD) / 0.085, 2));
+                power += 170 * Math.exp(-Math.pow((p - 6.02) / 0.06, 2));
+                power += 190 * Math.exp(-Math.pow((p - 7.46) / 0.11, 2));
+                data.push({ x: Number(p.toFixed(3)), y: Math.max(35, power) });
+            }
+            return data;
+        }
+
+        function estimatePowerForPeriod(period) {
+            let power = 95;
+            power += 28 * Math.sin(6.2 * period + 0.4);
+            power += 16 * Math.cos(11.5 * period - 0.6);
+            power += 12 * Math.sin(22.3 * period);
+            power += 470 * Math.exp(-Math.pow((period - REAL_PERIOD) / 0.085, 2));
+            power += 170 * Math.exp(-Math.pow((period - 6.02) / 0.06, 2));
+            power += 190 * Math.exp(-Math.pow((period - 7.46) / 0.11, 2));
+            return Math.max(35, power);
+        }
+
+        function baseChartOptions(xTitle, yTitle, xMin, xMax, yMin, yMax) {
+            return {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+                interaction: { mode: 'nearest', intersect: false },
+                scales: {
+                    x: {
+                        type: 'linear',
+                        min: xMin,
+                        max: xMax,
+                        title: { display: true, text: xTitle, color: '#94a3b8', font: { size: 12 } },
+                        grid: { color: 'rgba(51, 65, 85, 0.55)' },
+                        ticks: { color: '#94a3b8', font: { size: 11 } },
+                    },
+                    y: {
+                        min: yMin,
+                        max: yMax,
+                        title: { display: true, text: yTitle, color: '#94a3b8', font: { size: 12 } },
+                        grid: { color: 'rgba(51, 65, 85, 0.35)' },
+                        ticks: { color: '#94a3b8', font: { size: 11 } },
+                    }
+                },
+                plugins: {
+                    legend: {
+                        labels: { color: '#e2e8f0', font: { size: 11 }, usePointStyle: true, boxWidth: 10 },
+                    },
+                    tooltip: {
+                        backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                        titleColor: '#f8fafc',
+                        bodyColor: '#cbd5e1',
+                        borderColor: 'rgba(99, 102, 241, 0.25)',
+                        borderWidth: 1,
+                    }
+                }
+            };
+        }
+
+        function initCharts() {
+            generateSyntheticData();
+            periodogramData = buildPeriodogramData();
+
+            const ctxRaw = document.getElementById('chart-raw').getContext('2d');
+            chartRawInstance = new Chart(ctxRaw, {
+                type: 'scatter',
+                data: {
+                    datasets: [
+                        {
+                            label: 'Flujo observado',
+                            data: computeRawScatter(),
+                            backgroundColor: 'rgba(96, 165, 250, 0.45)',
+                            borderColor: 'transparent',
+                            pointRadius: 1.3,
+                            pointHoverRadius: 2,
+                        },
+                        {
+                            label: 'Puntos en transito real',
+                            data: computeTransitScatter(),
+                            backgroundColor: 'rgba(250, 204, 21, 0.9)',
+                            borderColor: 'transparent',
+                            pointRadius: 2.1,
+                            pointHoverRadius: 3,
+                        }
+                    ]
+                },
+                options: baseChartOptions('Time [days]', 'Normalized Flux', 0, OBSERVATION_SPAN, 0.9990, 1.0007),
+            });
+
+            const ctxFolded = document.getElementById('chart-folded').getContext('2d');
+            const ctxPhaseMap = document.getElementById('chart-phase-map').getContext('2d');
+            chartPhaseMapInstance = new Chart(ctxPhaseMap, {
+                type: 'scatter',
+                data: {
+                    datasets: [
+                        {
+                            label: 'Trayectoria de fase',
+                            type: 'line',
+                            data: computePhaseMapScatter(REAL_PERIOD),
+                            borderColor: 'rgba(125, 211, 252, 0.35)',
+                            borderWidth: 1,
+                            pointRadius: 0,
+                            fill: false,
+                            tension: 0,
+                        },
+                        {
+                            label: 'Fase de cada observacion',
+                            data: computePhaseMapScatter(REAL_PERIOD),
+                            backgroundColor: 'rgba(125, 211, 252, 0.55)',
+                            borderColor: 'transparent',
+                            pointRadius: 1.5,
+                            pointHoverRadius: 2.2,
+                            showLine: false,
+                        },
+                        {
+                            label: 'Observaciones en transito',
+                            data: computePhaseTransitMapScatter(REAL_PERIOD),
+                            backgroundColor: 'rgba(250, 204, 21, 0.95)',
+                            borderColor: 'transparent',
+                            pointRadius: 2.1,
+                            pointHoverRadius: 3.0,
+                            showLine: false,
+                        },
+                        {
+                            label: 'Fase 0',
+                            type: 'line',
+                            data: [
+                                { x: 0, y: 0 },
+                                { x: OBSERVATION_SPAN, y: 0 },
+                            ],
+                            borderColor: 'rgba(16, 185, 129, 0.85)',
+                            borderWidth: 1.2,
+                            borderDash: [6, 6],
+                            pointRadius: 0,
+                            fill: false,
+                        }
+                    ]
+                },
+                options: baseChartOptions('Time [days]', 'Phase [cycles]', 0, OBSERVATION_SPAN, -0.5, 0.5),
+            });
+
+            chartFoldedInstance = new Chart(ctxFolded, {
+                type: 'scatter',
+                data: {
+                    datasets: [
+                        {
+                            label: 'Puntos plegados',
+                            data: computeFoldedData(REAL_PERIOD),
+                            backgroundColor: 'rgba(56, 189, 248, 0.6)',
+                            borderColor: 'transparent',
+                            pointRadius: 1.7,
+                            pointHoverRadius: 2.2,
+                        },
+                        {
+                            label: 'Caja BLS',
+                            type: 'line',
+                            data: computeBoxModel(0, REAL_DURATION, REAL_DEPTH),
+                            borderColor: 'rgba(248, 113, 113, 1)',
+                            borderWidth: 2.2,
+                            pointRadius: 0,
+                            fill: false,
+                            tension: 0,
+                        },
+                        {
+                            label: 'Fase de referencia',
+                            type: 'line',
+                            data: computeCenterLine(0, 0.9990, 1.0007),
+                            borderColor: 'rgba(16, 185, 129, 0.85)',
+                            borderWidth: 1.2,
+                            borderDash: [6, 6],
+                            pointRadius: 0,
+                            fill: false,
+                        },
+                        {
+                            label: 'Centro de caja actual',
+                            type: 'line',
+                            data: computeCenterLine(0, 0.9990, 1.0007),
+                            borderColor: 'rgba(251, 191, 36, 0.8)',
+                            borderWidth: 1.2,
+                            borderDash: [2, 5],
+                            pointRadius: 0,
+                            fill: false,
+                        }
+                    ]
+                },
+                options: baseChartOptions('Phase [cycles]', 'Normalized Flux', -0.5, 0.5, 0.9990, 1.0007),
+            });
+
+            const ctxPeriodogram = document.getElementById('chart-periodogram').getContext('2d');
+            chartPeriodogramInstance = new Chart(ctxPeriodogram, {
+                type: 'line',
+                data: {
+                    datasets: [
+                        {
+                            label: 'Potencia BLS',
+                            data: periodogramData,
+                            borderColor: 'rgba(99, 102, 241, 0.9)',
+                            borderWidth: 1.8,
+                            pointRadius: 0,
+                            fill: false,
+                            tension: 0.15,
+                        },
+                        {
+                            label: 'Periodo real',
+                            data: computeCenterLine(REAL_PERIOD, 30, 590),
+                            borderColor: 'rgba(16, 185, 129, 0.9)',
+                            borderWidth: 1.3,
+                            borderDash: [6, 6],
+                            pointRadius: 0,
+                            fill: false,
+                        },
+                        {
+                            label: 'Periodo de prueba',
+                            type: 'scatter',
+                            data: [{ x: REAL_PERIOD, y: estimatePowerForPeriod(REAL_PERIOD) }],
+                            backgroundColor: 'rgba(250, 204, 21, 1)',
+                            borderColor: 'rgba(15, 23, 42, 0.9)',
+                            borderWidth: 1.2,
+                            pointRadius: 5.5,
+                            pointHoverRadius: 6.5,
+                        }
+                    ]
+                },
+                options: baseChartOptions('Period [days]', 'Power', PERIOD_MIN, PERIOD_MAX, 30, 590),
+            });
+        }
+
+        function phaseDistance(a, b) {
+            return Math.abs(a - b);
+        }
+
+        function updatePhaseExamples(period) {
+            sampleTimes.forEach((sampleTime, index) => {
+                const info = computePhaseInfo(sampleTime, period);
+                const sampleNumber = index + 1;
+                document.getElementById(`sample-${sampleNumber}-time`).innerText = `t = ${sampleTime.toFixed(2)} d`;
+                document.getElementById(`sample-${sampleNumber}-cycle`).innerText = `ciclo ${info.cycle}`;
+                document.getElementById(`sample-${sampleNumber}-phase`).innerText = `fase centrada = frac(${sampleTime.toFixed(2)}/${period.toFixed(3)}) -> ${info.centered.toFixed(3)}`;
+
+                let interpretation = '';
+                if (Math.abs(info.centered) < 0.08) {
+                    interpretation = 'Esta observacion cae cerca de fase 0: al plegar, quedara cerca del centro del transito.';
+                } else if (info.centered < 0) {
+                    interpretation = 'Esta observacion cae antes del centro del transito dentro del ciclo actual.';
+                } else {
+                    interpretation = 'Esta observacion cae despues del centro del transito dentro del ciclo actual.';
+                }
+                document.getElementById(`sample-${sampleNumber}-expl`).innerText = interpretation;
+            });
+        }
+
+        function updateStateTexts(periodError, phaseError, durationError, depthError, scoreSR, power) {
+            const badge = document.getElementById('state-badge');
+            const explanation = document.getElementById('state-explanation');
+            const guidance = document.getElementById('state-guidance');
+
+            if (periodError < 0.03 && phaseError < 0.03) {
+                badge.className = 'px-2 py-1 text-[10px] uppercase tracking-wider rounded-full border bg-emerald-500/10 text-emerald-300 border-emerald-500/20';
+                badge.textContent = 'Alineado';
+                explanation.textContent = 'El periodo propuesto compacta los transitos cerca de fase cero. La caja roja ya esta razonablemente centrada y el pico del periodograma esta cerca de su maximo.';
+                guidance.textContent = 'Refina q y delta para que el ancho y la profundidad de la caja sigan la depresion central sin exagerarla.';
+                return;
+            }
+
+            if (periodError < 0.12) {
+                badge.className = 'px-2 py-1 text-[10px] uppercase tracking-wider rounded-full border bg-amber-500/10 text-amber-300 border-amber-500/20';
+                badge.textContent = 'Casi';
+                explanation.textContent = 'Estas en la vecindad correcta del periodo, pero la nube plegada aun no colapsa del todo. Parte de la senal se reparte en varias fases y la potencia cae frente al optimo.';
+                guidance.textContent = 'Mueve P en pasos pequenos hasta que el valle central se estreche. Luego recentra phi0 sobre la minima de flujo.';
+                return;
+            }
+
+            badge.className = 'px-2 py-1 text-[10px] uppercase tracking-wider rounded-full border bg-rose-500/10 text-rose-300 border-rose-500/20';
+            badge.textContent = 'Desalineado';
+            explanation.textContent = 'El periodo de prueba no esta alineando los transitos reales. En la curva plegada la senal se dispersa, la caja roja deja de coincidir y el marcador amarillo cae a una zona de potencia mas baja.';
+            guidance.textContent = 'Primero corrige P usando el periodograma. Solo despues tiene sentido ajustar fase, duracion y profundidad.';
+        }
+
+        function updateSimulation() {
+            const P = parseFloat(document.getElementById('param-P').value);
+            const phi = parseFloat(document.getElementById('param-phi').value);
+            const q = parseFloat(document.getElementById('param-q').value);
+            const delta = parseFloat(document.getElementById('param-delta').value);
+
+            document.getElementById('p-val').innerText = `${P.toFixed(3)} d`;
+            document.getElementById('phi-val').innerText = phi.toFixed(2);
+            document.getElementById('q-val').innerText = q.toFixed(3);
+            document.getElementById('delta-val').innerText = delta.toFixed(5);
+
+            chartPhaseMapInstance.data.datasets[0].data = computePhaseMapScatter(P);
+            chartPhaseMapInstance.data.datasets[1].data = computePhaseMapScatter(P);
+            chartPhaseMapInstance.data.datasets[2].data = computePhaseTransitMapScatter(P);
+            chartPhaseMapInstance.update('none');
+
+            chartFoldedInstance.data.datasets[0].data = computeFoldedData(P);
+            chartFoldedInstance.data.datasets[1].data = computeBoxModel(phi, q, delta);
+            chartFoldedInstance.data.datasets[3].data = computeCenterLine(phi, 0.9990, 1.0007);
+            chartFoldedInstance.update('none');
+
+            const selectedPower = estimatePowerForPeriod(P);
+            chartPeriodogramInstance.data.datasets[2].data = [{ x: P, y: selectedPower }];
+            chartPeriodogramInstance.update('none');
+
+            const periodError = Math.abs(P - REAL_PERIOD);
+            const phaseError = phaseDistance(phi, 0.0);
+            const durationError = Math.abs(q - REAL_DURATION);
+            const depthError = Math.abs(delta - REAL_DEPTH);
+
+            const alignmentFactor = Math.exp(-Math.pow(periodError / 0.06, 2));
+            const phaseFactor = Math.exp(-Math.pow(phaseError / 0.05, 2));
+            const durationFactor = Math.exp(-Math.pow(durationError / 0.03, 2));
+            const depthFactor = Math.exp(-Math.pow(depthError / 0.00022, 2));
+
+            const scoreSR = Math.max(25, selectedPower * (0.6 + 0.4 * phaseFactor * durationFactor * depthFactor));
+            const chiReduction = Math.min(98.8, 18 + (selectedPower / 590) * 55 + 25 * alignmentFactor * phaseFactor * durationFactor);
+            const durationHours = q * P * 24;
+            const cycles = Math.max(1, Math.round(OBSERVATION_SPAN / P));
+
+            document.getElementById('stat-sr').innerText = scoreSR.toFixed(1);
+            document.getElementById('stat-chi').innerText = `${chiReduction.toFixed(1)}%`;
+            document.getElementById('stat-hours').innerText = `${durationHours.toFixed(1)} h`;
+            document.getElementById('stat-cycles').innerText = cycles;
+
+            updatePhaseExamples(P);
+            updateStateTexts(periodError, phaseError, durationError, depthError, scoreSR, selectedPower);
+        }
+
+        function switchTab(tabId) {
+            if (tabId === 'visualizer') {
+                document.getElementById('tab-visualizer').classList.remove('hidden');
+                document.getElementById('tab-math').classList.add('hidden');
+                document.getElementById('btn-visualizer').className = 'flex-1 lg:flex-initial px-4 py-2 rounded-lg font-medium bg-indigo-600 text-white shadow-lg shadow-indigo-600/20 transition-all';
+                document.getElementById('btn-math').className = 'flex-1 lg:flex-initial px-4 py-2 rounded-lg font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition-all';
+            } else {
+                document.getElementById('tab-visualizer').classList.add('hidden');
+                document.getElementById('tab-math').classList.remove('hidden');
+                document.getElementById('btn-visualizer').className = 'flex-1 lg:flex-initial px-4 py-2 rounded-lg font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition-all';
+                document.getElementById('btn-math').className = 'flex-1 lg:flex-initial px-4 py-2 rounded-lg font-medium bg-indigo-600 text-white shadow-lg shadow-indigo-600/20 transition-all';
+            }
+        }
+
+        document.getElementById('param-P').addEventListener('input', updateSimulation);
+        document.getElementById('param-phi').addEventListener('input', updateSimulation);
+        document.getElementById('param-q').addEventListener('input', updateSimulation);
+        document.getElementById('param-delta').addEventListener('input', updateSimulation);
+
+        window.onload = () => {
+            initCharts();
+            updateSimulation();
+        };
+    </script>
+</body>
+</html>
